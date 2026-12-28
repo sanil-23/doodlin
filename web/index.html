@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Doodlin</title>
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#1f6b4a">
+<script>if (localStorage.getItem('look') === 'dark') document.documentElement.classList.add('dark');</script>
+<style>
+:root { color-scheme: only light; --bg:#eceeeb; --panel:#fff; --ink:#1c211e; --dim:#5d665f; --line:#cfd4cf; --accent:#1f6b4a; --on:#fff; --soft:#dcebe2; --bad:#a3301f; }
+:root.dark { color-scheme: dark; --bg:#161a18; --panel:#1f2421; --ink:#eceeec; --dim:#a2aba5; --line:#363d38; --accent:#7fcaa5; --on:#10201a; --soft:#263a30; --bad:#ff9c8a; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+html, body { overscroll-behavior:none; }
+body { margin:0; height:100dvh; font:16px/1.35 system-ui,sans-serif; background:var(--bg); color:var(--ink); }
+button, input, textarea { font:inherit; color:inherit; }
+button { min-height:44px; padding:0 14px; border:1px solid var(--line); border-radius:8px; background:var(--panel); cursor:pointer; touch-action:manipulation; white-space:nowrap; -webkit-user-select:none; user-select:none; }
+button:disabled { opacity:.45; cursor:default; }
+button[aria-pressed=true] { background:var(--soft); border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+button.main { background:var(--accent); border-color:var(--accent); color:var(--on); font-weight:600; }
+:focus-visible { outline:3px solid var(--accent); outline-offset:1px; }
+h1 { font-size:20px; margin:0; }
+#app { height:100%; display:grid; grid-template:auto minmax(0,1fr) auto / 116px minmax(0,1fr) 216px; grid-template-areas:"banner banner banner" "tools stage side" "tools foot side"; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#app.wide { grid-template-columns:116px minmax(0,1fr) 0; }
+#app.wide #side { display:none; }
+#banner { grid-area:banner; }
+#tools { grid-area:tools; border-right:1px solid var(--line); overflow-y:auto; scrollbar-width:none; }
+#toolrow { display:grid; grid-template-columns:repeat(6,1fr); gap:6px; padding:8px; }
+#toolrow > * { grid-column:span 6; padding:0 4px; }
+#toolrow > .dot, #toolrow > .half { grid-column:span 3; }
+#toolrow > .size { grid-column:span 2; }
+.sep { height:1px; margin:3px 0; background:var(--line); }
+.dot { display:grid; place-items:center; }
+.dot i { border-radius:50%; border:1px solid #8888; width:24px; height:24px; }
+.size i { background:var(--ink); border:0; }
+#side { grid-area:side; border-left:1px solid var(--line); display:flex; flex-direction:column; gap:8px; padding:8px; min-height:0; }
+#side header { display:flex; align-items:center; justify-content:space-between; padding-left:6px; }
+#side h1 { font-size:16px; }
+#boxes { list-style:none; margin:0; padding:3px; flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:8px; min-height:0; }
+#boxes button { width:100%; min-height:56px; text-align:left; padding:8px 12px; white-space:normal; }
+#boxes span { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; }
+#boxes small { display:block; color:var(--dim); font-size:13px; }
+#bottom { grid-area:foot; min-width:0; }
+#foot { display:flex; gap:8px; align-items:flex-end; padding:8px 12px; }
+#stage { grid-area:stage; min-height:0; position:relative; overflow:hidden; background-color:#fffefb; border-bottom:1px solid var(--line); }
+#stage canvas { position:absolute; inset:0; width:100%; height:100%; }
+#live { touch-action:none; cursor:crosshair; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+#stage.move #live { cursor:grab; }
+#stage.over::after { content:"Drop the image here"; position:absolute; inset:12px; border:2px dashed #1f6b4a; border-radius:8px; display:grid; place-items:center; color:#1f6b4a; font-weight:600; background:#fffefbcc; }
+#hint { position:absolute; inset:0; display:grid; place-content:center; text-align:center; color:#6b726d; pointer-events:none; padding:20px; margin:0; }
+#corner { position:absolute; right:12px; top:12px; left:12px; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; pointer-events:none; }
+#low { position:absolute; right:12px; bottom:12px; display:flex; gap:8px; }
+#corner button { pointer-events:auto; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+#text { flex:1; min-width:0; min-height:44px; max-height:30dvh; padding:10px 14px; border:1px solid var(--line); border-radius:8px; background:var(--panel); resize:none; field-sizing:content; }
+#msg { margin:4px 0 0; padding:0 15px; min-height:22px; font-size:14px; color:var(--dim); }
+#msg.bad { color:var(--bad); }
+#banner { background:var(--soft); padding:10px 15px; margin:0; }
+#pair { max-width:360px; margin:0 auto; padding:15vh 20px 0; display:flex; flex-direction:column; gap:16px; }
+#pair input, dialog input[type=text] { width:100%; min-height:48px; padding:0 14px; border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+#logo { border-radius:16px; }
+#code { font-size:26px; letter-spacing:.2em; }
+.note { color:var(--dim); margin:0; font-size:14px; }
+dialog { border:1px solid var(--line); border-radius:12px; background:var(--panel); color:var(--ink); padding:20px; width:min(400px,calc(100vw - 32px)); }
+dialog::backdrop { background:#0008; }
+dialog p { margin:0 0 16px; }
+#sent { width:min(760px,calc(100vw - 32px)); max-height:85dvh; padding:0; }
+#sent header { position:sticky; top:0; display:flex; align-items:center; justify-content:space-between; padding:14px 20px; background:var(--panel); border-bottom:1px solid var(--line); }
+#sentList { list-style:none; margin:0; padding:16px 20px 20px; display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:14px; }
+#sentList li { display:flex; flex-direction:column; gap:6px; min-width:0; }
+#sentList .open { display:flex; flex-direction:column; padding:0; overflow:hidden; text-align:left; white-space:normal; flex:1; }
+#sentList img, #sentList .words { width:100%; height:130px; object-fit:contain; background:#fff; color:#1c211e; border-bottom:1px solid var(--line); }
+#sentList .words { padding:10px 12px; overflow:hidden; overflow-wrap:anywhere; font-size:14px; }
+#sentList .about { padding:8px 12px; font-size:14px; overflow-wrap:anywhere; }
+#sentList small { display:block; color:var(--dim); font-size:13px; }
+dialog .stack { display:flex; flex-direction:column; gap:10px; }
+@media (max-width:900px) and (min-width:621px) { #app { grid-template-columns:116px minmax(0,1fr) 176px; } }
+@media (max-width:620px) {   /* phones: no room for sidebars, so both become rows */
+  #app, #app.wide { grid-template:auto auto auto minmax(0,1fr) auto / minmax(0,1fr); grid-template-areas:"banner" "side" "tools" "stage" "foot"; }
+  #side, #app.wide #side { display:flex; flex-direction:row; border-left:0; border-bottom:1px solid var(--line); }
+  #side header, #showSide { display:none; }
+  #boxes { flex-direction:row; overflow:auto hidden; scrollbar-width:none; }
+  #boxes li { flex:none; max-width:62vw; }
+  #boxes span { -webkit-line-clamp:1; }
+  #tools { border-right:0; border-bottom:1px solid var(--line); overflow:auto hidden; }
+  #toolrow { display:flex; align-items:center; }
+  #toolrow > * { flex:none; padding:0 12px; }
+  #toolrow > .dot { width:44px; padding:0; }
+  .sep { width:1px; height:28px; padding:0 !important; }
+  #foot { flex-wrap:wrap; } #text { flex-basis:100%; } #paste { margin-left:auto; }
+}
+</style>
+</head>
+<body>
+<form id="pair" hidden>
+  <img id="logo" src="/icon.png" alt="" width="72" height="72">
+  <h1>Pair with your Mac</h1>
+  <p class="note">On the Mac, open the Doodlin menu and choose “Pair a tablet or phone…”.</p>
+  <label for="code">6-digit code</label>
+  <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+  <button class="main">Pair</button>
+  <p id="pairMsg" role="alert"></p>
+</form>
+
+<div id="app" hidden>
+  <p id="banner" role="status" hidden></p>
+  <aside id="tools" aria-label="Drawing tools"><div id="toolrow" role="toolbar" aria-label="Drawing tools"></div></aside>
+  <main id="stage">
+    <canvas id="pics"></canvas><canvas id="inkc"></canvas><canvas id="live" aria-label="Scratchpad"></canvas>
+    <p id="hint"></p>
+    <div id="corner"><button id="showSide" hidden></button><button id="removePic" hidden>Remove image</button><button id="fit" hidden>Show all</button><button id="finger" hidden></button><button id="look"></button><button id="paper"></button></div>
+    <div id="low"><button id="full" hidden>Normal size</button><button id="more">More space ↓</button></div>
+  </main>
+  <aside id="side" aria-label="Sessions">
+    <header><h1>Send to</h1><button id="hideSide">Hide</button></header>
+    <ul id="boxes"></ul>
+    <button id="past">History</button>
+    <button id="edit" hidden>Edit</button>
+    <button id="register">Save selected box</button>
+  </aside>
+  <div id="bottom">
+  <p id="msg" role="status"></p>
+  <div id="foot">
+    <textarea id="text" rows="1" aria-label="Message" placeholder="Add a message (optional)"></textarea>
+    <button id="paste">Paste</button>
+    <button id="pasteEnter" class="main">Paste + Enter</button>
+  </div>
+  </div>
+  <input id="file" type="file" accept="image/*" multiple hidden>
+</div>
+
+<dialog id="editBox" aria-labelledby="editTitle"><form method="dialog" class="stack">
+  <h1 id="editTitle">Edit box</h1>
+  <label for="name">Name</label><input type="text" id="name" maxlength="80">
+  <button class="main" value="save">Save</button><button value="remove">Remove this box</button><button value="cancel">Cancel</button>
+</form></dialog>
+<dialog id="sent" aria-labelledby="sentTitle"><header><h1 id="sentTitle">History</h1><button id="sentClose">Close</button></header>
+  <ul id="sentList"></ul></dialog>
+<dialog id="other" aria-labelledby="otherMsg"><form method="dialog" class="stack">
+  <p id="otherMsg"></p>
+  <button class="main" value="cancel">Don't paste</button><button value="once">Paste there this time</button><button value="remember">Paste there and remember it</button>
+</form></dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const memory = { get: k => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) };
+let token = memory.get('token'), boxes = [], selected = memory.get('box'), busy = false;
+
+/* ---------- Mac connection ---------- */
+async function api(path, body, auth = true) {
+  let r;
+  try {
+    r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body),
+      headers: auth ? { Authorization: 'Bearer ' + token } : {} });
+  } catch { throw { code: 'offline', message: "Can't reach the Mac. Check that it's awake, Doodlin is running, and you're on the same Wi-Fi." }; }
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { token = null; localStorage.removeItem('token'); show(); }
+  if (!r.ok) throw { code: j.error, message: j.message || 'Something went wrong on the Mac.' };
+  return j;
+}
+function say(text, bad) { $('msg').textContent = text; $('msg').className = bad ? 'bad' : ''; }
+function show() { $('pair').hidden = !!token; $('app').hidden = !token; if (token) { refresh(); resize(); } }
+async function pairWith(code) {
+  try {
+    const ua = navigator.userAgent;
+    const name = /iPad/.test(ua) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android device' : 'Computer';
+    token = (await api('pair', { code, name }, false)).token;
+    memory.set('token', token); $('pairMsg').textContent = ''; $('code').value = '';
+  } catch (e) { $('pairMsg').textContent = e.message; }
+  show();
+}
+$('pair').onsubmit = e => { e.preventDefault(); pairWith($('code').value.trim()); };
+
+let loaded = false, version = '';
+async function refresh() {
+  if (!token) return;
+  try {
+    const s = await api('state');
+    // Doodlin was updated: load the new page, but never in the middle of a stroke, a paste or a dialog.
+    if (version && s.page !== version && owner === null && !touches.size && !busy && restored && !document.querySelector('dialog[open]')) { if (await saveNow()) { location.reload(); return; } }
+    version ||= s.page;
+    const problem = !s.trusted ? 'On the Mac, allow Doodlin in System Settings > Privacy & Security > Accessibility.'
+      : s.locked ? 'The Mac is locked. Unlock it to paste.' : '';
+    if ($('banner').textContent !== problem) $('banner').textContent = problem;
+    $('banner').hidden = !problem;
+    if (!loaded || JSON.stringify(s.boxes) !== JSON.stringify(boxes)) { loaded = true; boxes = s.boxes; renderBoxes(); }
+  } catch (e) { if (token) { $('banner').textContent = e.message; $('banner').hidden = false; } }
+}
+// The app is shown separately, so "ChatGPT – Fix login" can be just "Fix login".
+const short = b => b.name.startsWith(b.app + ' – ') ? b.name.slice(b.app.length + 3) : b.name;
+const current = () => boxes.find(b => b.id === selected);
+function choose(id) { selected = id; memory.set('box', id); }
+function renderBoxes() {
+  // Start on the box used last, so the usual case needs no choosing.
+  if (!current() && boxes[0]?.used) choose(boxes[0].id);
+  $('boxes').replaceChildren(...boxes.map(b => {
+    const li = document.createElement('li'), btn = document.createElement('button'), n = document.createElement('span'), a = document.createElement('small');
+    n.textContent = short(b); a.textContent = b.app; btn.title = b.name; btn.append(n, a);
+    btn.setAttribute('aria-pressed', b.id === selected);
+    btn.onclick = () => { choose(b.id); say(b.weak ? b.app + " doesn't show which chat is open. Check it's the right one." : ''); renderBoxes(); };
+    li.append(btn); return li;
+  }));
+  if (!boxes.length) {
+    const li = document.createElement('li'); li.className = 'note';
+    li.textContent = 'No boxes yet. Click into one on the Mac, then press Control + Option + Command + I.'; $('boxes').append(li);
+  }
+  $('edit').hidden = !current(); sidebar();
+  buttons();
+}
+// Hiding the sessions gives the paper more room; the button on the page still says where it will go.
+let wide = memory.get('wide') === '1';
+function sidebar() { $('app').classList.toggle('wide', wide); $('showSide').hidden = !wide; $('showSide').textContent = current() ? 'To: ' + short(current()) : 'Choose a session'; }
+$('hideSide').onclick = $('showSide').onclick = () => { wide = !wide; memory.set('wide', wide ? '1' : '0'); sidebar(); };
+$('register').onclick = async () => {
+  busy = true; buttons(); say('Looking for the box selected on the Mac…');
+  try { const { box } = await api('register', {}); choose(box.id); boxes = [...boxes, box]; say('Saved.'); }
+  catch (e) { say(e.message, true); }
+  busy = false; renderBoxes();
+};
+$('edit').onclick = () => { const b = current(); $('name').value = b.name; $('editBox').returnValue = 'cancel'; $('editBox').showModal(); };
+$('editBox').onclose = async () => {
+  const v = $('editBox').returnValue, b = current();
+  if (!b || (v !== 'save' && v !== 'remove')) return;
+  try { await api('box', v === 'remove' ? { id: b.id, remove: true } : { id: b.id, name: $('name').value }); await refresh(); }
+  catch (e) { say(e.message, true); }
+};
+
+/* ---------- Paper ----------
+   page.strokes and page.pics are never changed in place, so undo only has to keep old versions.
+   Three layers: pictures, ink (so the eraser never damages a picture), and the stroke being drawn. */
+let page = { strokes: [], pics: [] }, undone = [], history = [];
+let view = { x: 0, y: 0, k: 1 }, dpr = 1, W = 0, H = 0;
+let tool = 'pen', color = '#1c211e', size = 2.5, paper = memory.get('paper') || 'Lines', picked = null;
+const pics = $('pics').getContext('2d'), ink = $('inkc').getContext('2d'), live = $('live').getContext('2d');   // not desynchronized: some Android tablets then draw this top layer solid black
+const empty = () => !page.strokes.length && !page.pics.length;
+
+function commit(next, keep) {
+  if (!keep) { history.push(page); if (history.length > 200) history.shift(); undone = []; }
+  page = next; if (!page.pics.includes(picked)) picked = null;
+  redraw(); buttons(); saveDraft();
+}
+function undo() { if (history.length) { undone.push(page); commit(history.pop(), true); } }
+function redo() { if (undone.length) { history.push(page); commit(undone.pop(), true); } }
+
+const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+function paint(g, s, from = 0, tail = true) {
+  const p = s.p, n = p.length;
+  g.save(); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = g.fillStyle = s.c;
+  if (s.t === 'erase') g.globalCompositeOperation = 'destination-out';
+  if (n === 1) { if (s.t === 'marker') g.globalAlpha = .35; g.beginPath(); g.arc(p[0][0], p[0][1], p[0][2] / 2, 0, 7); g.fill(); g.restore(); return; }
+  if (s.t === 'marker') {           // one path, so the see-through ink doesn't darken where it overlaps itself
+    g.globalAlpha = .35; g.lineWidth = p[0][2]; g.beginPath(); g.moveTo(p[0][0], p[0][1]);
+    for (let i = 1; i < n - 1; i++) g.quadraticCurveTo(p[i][0], p[i][1], ...mid(p[i], p[i + 1]));
+    g.lineTo(p[n - 1][0], p[n - 1][1]); g.stroke();
+  } else {
+    for (let i = Math.max(1, from); i < n; i++) {
+      const a = i === 1 ? p[0] : mid(p[i - 2], p[i - 1]), b = mid(p[i - 1], p[i]);
+      g.lineWidth = (p[i - 1][2] + p[i][2]) / 2; g.beginPath(); g.moveTo(a[0], a[1]); g.quadraticCurveTo(p[i - 1][0], p[i - 1][1], b[0], b[1]); g.stroke();
+    }
+    if (tail) { g.beginPath(); g.moveTo(...mid(p[n - 2], p[n - 1])); g.lineTo(p[n - 1][0], p[n - 1][1]); g.stroke(); }
+  }
+  g.restore();
+}
+function wipe(g) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, g.canvas.width, g.canvas.height); g.setTransform(dpr * view.k, 0, 0, dpr * view.k, dpr * view.x, dpr * view.y); }
+// Long pages stay quick because only what's on screen is drawn.
+const reach = new WeakMap();
+function shows(s) {
+  let r = reach.get(s);
+  if (!r) { r = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, y, w] of s.p) r = [Math.min(r[0], x - w), Math.min(r[1], y - w), Math.max(r[2], x + w), Math.max(r[3], y + w)]; reach.set(s, r); }
+  return r[2] * view.k + view.x >= 0 && r[3] * view.k + view.y >= 0 && r[0] * view.k + view.x <= W && r[1] * view.k + view.y <= H;
+}
+function redraw() {
+  wipe(pics); wipe(ink); wipe(live);
+  for (const p of page.pics) pics.drawImage(p.bmp, p.x, p.y, p.w, p.h);
+  for (const s of page.strokes) if (shows(s)) paint(ink, s);
+  if (tool === 'move' && picked) {
+    const u = 1 / view.k, h = 22 * u;
+    live.strokeStyle = live.fillStyle = '#1f6b4a'; live.lineWidth = 2 * u; live.strokeRect(picked.x, picked.y, picked.w, picked.h);
+    live.fillRect(picked.x + picked.w - h / 2, picked.y + picked.h - h / 2, h, h);
+  }
+  const g = 32 * view.k, s = $('stage').style;
+  s.backgroundImage = paper === 'Lines' ? 'linear-gradient(#cfdde8 1px, transparent 1px)' : paper === 'Dots' ? 'radial-gradient(circle at 1px 1px, #b9c2bc 1px, transparent 1.5px)' : 'none';
+  s.backgroundSize = `${g}px ${g}px`; s.backgroundPosition = `${view.x}px ${view.y}px`;
+  $('hint').hidden = !empty(); $('removePic').hidden = !(tool === 'move' && picked);
+  const b = bounds(), home = view.x === 0 && view.y === 0 && view.k === 1;
+  $('full').hidden = Math.abs(view.k - 1) < .02;
+  $('fit').hidden = !b || (home && b.x >= 0 && b.y >= 0 && b.x + b.w <= W && b.y + b.h <= H);
+}
+let queued = false;
+function redrawSoon() { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; redraw(); }); } }
+function resize() {
+  const r = $('stage').getBoundingClientRect(); if (!r.width || !r.height) return;
+  dpr = devicePixelRatio || 1; W = r.width; H = r.height;
+  for (const g of [pics, ink, live]) { g.canvas.width = Math.round(W * dpr); g.canvas.height = Math.round(H * dpr); }
+  redraw();
+}
+new ResizeObserver(resize).observe($('stage'));
+
+function bounds(pg = page) {
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  const add = (x0, y0, x1, y1) => { a = Math.min(a, x0); b = Math.min(b, y0); c = Math.max(c, x1); d = Math.max(d, y1); };
+  for (const s of pg.strokes) if (s.t !== 'erase') for (const [x, y, w] of s.p) add(x - w, y - w, x + w, y + w);
+  for (const p of pg.pics) add(p.x, p.y, p.x + p.w, p.y + p.h);
+  return c < a ? null : { x: a, y: b, w: c - a, h: d - b };
+}
+function showAll() {
+  const b = bounds(); if (!b) view = { x: 0, y: 0, k: 1 };
+  else if (b.x >= 0 && b.y >= 0 && b.x + b.w <= W && b.y + b.h <= H) view = { x: 0, y: 0, k: 1 };
+  else { const k = Math.min(1, (W - 40) / b.w, (H - 40) / b.h); view = { k, x: (W - b.w * k) / 2 - b.x * k, y: (H - b.h * k) / 2 - b.y * k }; }
+  redraw();
+}
+$('fit').onclick = showAll;
+$('more').onclick = () => { view.y -= H * .6; redraw(); };
+$('full').onclick = () => { zoom(W / 2, H / 2, 1 / view.k); view.k = 1; redraw(); };
+function zoom(x, y, f) { const k = Math.min(6, Math.max(.01, view.k * f)); f = k / view.k; view = { k, x: x - (x - view.x) * f, y: y - (y - view.y) * f }; }
+
+/* Pointer input. A finger draws until a pen is used; from then on it moves the page, so a resting palm
+   leaves no marks. That is remembered, and the Finger button changes it. */
+let stroke = null, owner = null, drag = null, pinch = null, pan = null, rest = null; const touches = new Map();
+let finger = memory.get('finger') || 'draws';
+function setFinger(f) { finger = f; memory.set('finger', f); $('finger').textContent = 'Finger ' + f; }
+setFinger(finger); $('finger').hidden = !navigator.maxTouchPoints;
+$('finger').onclick = () => { setFinger(finger === 'draws' ? 'scrolls' : 'draws'); penKnown = true; memory.set('pen', '1'); };
+let penKnown = memory.get('pen') === '1';   // the first pen stroke switches the finger to scrolling, once
+const at = e => { const r = $('live').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+const world = ([x, y]) => [(x - view.x) / view.k, (y - view.y) / view.k];
+function sample(e) {
+  const [x, y] = world(at(e)), prev = stroke.p[stroke.p.length - 1];
+  let w = stroke.t === 'erase' ? 26 : stroke.t === 'marker' ? size * 7 : size;
+  if (stroke.t === 'pen' && e.pointerType === 'pen') { w = size * (.35 + 1.3 * e.pressure); if (prev) w = prev[2] * .6 + w * .4; }
+  if (!prev || Math.hypot(x - prev[0], y - prev[1]) * view.k > .7) stroke.p.push([+x.toFixed(1), +y.toFixed(1), +w.toFixed(2)]);
+}
+function drop() { stroke = owner = drag = null; redraw(); }
+function measure() { const [a, b] = [...touches.values()]; return { m: mid(a, b), d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1 }; }
+
+$('live').onpointerdown = e => {
+  e.preventDefault(); $('text').blur();
+  if (e.pointerType === 'pen') { 
+    if (!penKnown) { penKnown = true; memory.set('pen', '1'); setFinger('scrolls'); }
+    if (touches.size && rest) { view = rest; redraw(); }    // whatever is touching now is the hand holding the pen, so undo its moves
+    touches.clear(); pinch = pan = rest = null;
+    if (owner !== null && owner !== e.pointerId) drop(); }
+  if (e.pointerType === 'touch') {
+    if (owner !== null && !touches.has(owner)) return;      // the pen is drawing
+    if (!touches.size) rest = { ...view };
+    touches.set(e.pointerId, at(e));
+    if (touches.size === 2) { pan = null; if (drag) page = drag.before; drop(); pinch = measure(); return; }
+    if (touches.size > 2) return;
+    if (finger === 'scrolls' && tool !== 'move') { pan = { id: e.pointerId, at: at(e), view: { ...view }, moving: false }; return; }
+  }
+  if (busy || owner !== null || (e.button !== 0 && e.button !== 5)) return;
+  owner = e.pointerId; $('live').setPointerCapture(owner);
+  if (tool === 'move' && e.button === 0) {
+    const [x, y] = world(at(e)), reach = 26 / view.k;
+    const corner = picked && Math.abs(x - picked.x - picked.w) < reach && Math.abs(y - picked.y - picked.h) < reach;
+    if (!corner) picked = [...page.pics].reverse().find(p => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) || null;
+    drag = { before: page, start: [x, y], from: picked, corner, at: at(e), view: { ...view } }; redraw(); return;
+  }
+  stroke = { t: e.button === 5 ? 'erase' : tool, c: color, p: [] }; sample(e); $('hint').hidden = true;
+  paint(stroke.t === 'erase' ? ink : live, stroke);
+};
+$('live').onpointermove = e => {
+  if (touches.has(e.pointerId)) touches.set(e.pointerId, at(e));
+  if (pinch && touches.size === 2) {
+    const n = measure(); view.x += n.m[0] - pinch.m[0]; view.y += n.m[1] - pinch.m[1]; zoom(...n.m, n.d / pinch.d); pinch = n; redrawSoon(); return;
+  }
+  if (pan?.id === e.pointerId) {
+    const [x, y] = at(e), dx = x - pan.at[0], dy = y - pan.at[1];
+    if (pan.moving ||= Math.hypot(dx, dy) > 10) { view = { ...pan.view, x: pan.view.x + dx, y: pan.view.y + dy }; redrawSoon(); }
+    return;
+  }
+  if (e.pointerId !== owner) return;
+  if (drag) {
+    if (!drag.from) { const [x, y] = at(e); view = { ...drag.view, x: drag.view.x + x - drag.at[0], y: drag.view.y + y - drag.at[1] }; redrawSoon(); return; }
+    const [x, y] = world(at(e)), f = drag.from, dx = x - drag.start[0], dy = y - drag.start[1];
+    const w = Math.max(40, f.w + Math.max(dx, dy * f.w / f.h));
+    const moved = drag.corner ? { ...f, w, h: w * f.h / f.w } : { ...f, x: f.x + dx, y: f.y + dy };
+    page = { ...page, pics: drag.before.pics.map(p => p === f ? moved : p) }; picked = moved; redrawSoon(); return;
+  }
+  if (!stroke) return;
+  const from = stroke.p.length, more = e.getCoalescedEvents?.() || [];
+  for (const p of more.length ? more : [e]) sample(p);
+  if (stroke.t === 'marker') { wipe(live); paint(live, stroke); }
+  else if (stroke.p.length > from) paint(stroke.t === 'erase' ? ink : live, stroke, from, false);
+};
+function lift(e) {
+  touches.delete(e.pointerId); if (touches.size < 2) pinch = null; if (pan?.id === e.pointerId) pan = null;
+  if (e.pointerId !== owner) return;
+  owner = null;
+  if (stroke) { const s = stroke; stroke = null; commit({ ...page, strokes: [...page.strokes, s] }); }
+  if (drag) { const d = drag, now = page; drag = null; if (now !== d.before) { page = d.before; commit(now); picked = now.pics.find(p => !d.before.pics.includes(p)) || null; redraw(); } }
+}
+$('live').onpointerup = lift; $('live').onpointercancel = lift;
+$('live').oncontextmenu = e => e.preventDefault();
+$('stage').addEventListener('wheel', e => {
+  e.preventDefault(); if (owner !== null) return;
+  if (e.ctrlKey || e.metaKey) zoom(...at(e), Math.exp(-e.deltaY / 150)); else { view.x -= e.deltaX; view.y -= e.deltaY; }
+  redrawSoon();
+}, { passive: false });
+
+/* ---------- Pictures ---------- */
+async function addPictures(files) {
+  for (const f of files) {
+    try {
+      const bmp = await createImageBitmap(f), b = bounds();
+      const k = Math.min(1 / dpr, (W - 48) / view.k / bmp.width, (H - 48) / view.k / bmp.height);
+      const w = bmp.width * k, h = bmp.height * k, [cx, cy] = world([W / 2, H / 2]);
+      const p = { blob: f, bmp, w, h, x: b ? b.x : cx - w / 2, y: b ? b.y + b.h + 24 : cy - h / 2 };
+      if (b) { view.x = (W - w * view.k) / 2 - p.x * view.k; view.y = (H - h * view.k) / 2 - p.y * view.k; }
+      commit({ ...page, pics: [...page.pics, p] });
+      say('Image added. Draw on it, or use Move to place it.');
+    } catch { say("That image couldn't be opened.", true); }
+  }
+}
+document.addEventListener('paste', e => {
+  if (!token || document.querySelector('dialog[open]')) return;
+  const files = [...e.clipboardData.files].filter(f => f.type.startsWith('image/'));
+  if (files.length) { e.preventDefault(); addPictures(files); return; }
+  const t = e.clipboardData.getData('text/plain');
+  if (t && document.activeElement !== $('text')) { e.preventDefault(); $('text').value += t; $('text').focus(); buttons(); saveDraft(); }
+});
+$('file').onchange = () => { addPictures([...$('file').files]); $('file').value = ''; };
+$('stage').ondragover = e => { e.preventDefault(); $('stage').classList.add('over'); };
+$('stage').ondragleave = () => $('stage').classList.remove('over');
+$('stage').ondrop = e => { e.preventDefault(); $('stage').classList.remove('over'); addPictures([...e.dataTransfer.files].filter(f => f.type.startsWith('image/'))); };
+$('removePic').onclick = () => commit({ ...page, pics: page.pics.filter(p => p !== picked) });
+
+/* Anything up to one screenful or so goes as an image. Bigger than that and chat apps would shrink it
+   until it's unreadable, so it goes as a PDF at normal size instead. */
+const ONE = 1800, COLUMN = 1600, PAGE = 2200;
+function isBig(b = bounds()) { return !!b && (b.w > ONE || b.h > ONE); }
+function render(b, k, format) {
+  const make = () => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(b.w * k)); c.height = Math.max(1, Math.round(b.h * k)); return c; };
+  const out = make(), g = out.getContext('2d'), layer = make(), l = layer.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, out.width, out.height);
+  for (const c of [g, l]) c.setTransform(k, 0, 0, k, -b.x * k, -b.y * k);
+  for (const p of page.pics) g.drawImage(p.bmp, p.x, p.y, p.w, p.h);
+  for (const s of page.strokes) paint(l, s);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(layer, 0, 0);
+  const png = out.toDataURL('image/png').split(',')[1];
+  return format === 'small' && png.length > 1.5e6 ? out.toDataURL('image/jpeg', .9).split(',')[1] : png;
+}
+function hasInk() {                 // false if everything drawn was rubbed out again
+  if (page.pics.length || !page.strokes.some(s => s.t === 'erase')) return !empty();
+  const b = bounds(); if (!b) return false;
+  const k = Math.min(1, 1500 / Math.max(b.w, b.h)), c = document.createElement('canvas'); c.width = Math.ceil(b.w * k) || 1; c.height = Math.ceil(b.h * k) || 1;
+  const g = c.getContext('2d'); g.setTransform(k, 0, 0, k, -b.x * k, -b.y * k); for (const s of page.strokes) paint(g, s);
+  const d = g.getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return true;
+  return false;
+}
+function picture() {
+  if (!hasInk()) return null;
+  const b = bounds(), pad = page.strokes.length ? 20 : 0, r = { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 };
+  // Keep screenshots at their full sharpness, within what chat apps accept.
+  let k = Math.min(Math.max(pad ? 2 : 1, ...page.pics.map(p => p.bmp.width / p.w)), 3600 / Math.max(r.w, r.h)), data;
+  while ((data = render(r, k)).length > 22e6) k *= .7;
+  return data;
+}
+/* Cuts [from, to] into pieces of at most `most`, in the gaps between things where there are any. */
+function cut(from, to, most, spans) {
+  const out = []; let a = from;
+  while (to - a > most) {
+    let best = a + most, least = Infinity;
+    for (let y = a + most; y >= a + most * .5; y -= 8) {
+      // Going through something is worst; coming within the page margin of it is second worst.
+      const n = spans.reduce((n, [p, q]) => n + (p < y && q > y ? 10 : p - 22 < y && q + 22 > y ? 1 : 0), 0);
+      if (n < least) { least = n; best = y; } if (!n) break;
+    }
+    out.push([a, best]); a = best;
+  }
+  out.push([a, to]); return out;
+}
+function items() {
+  return [...page.strokes.filter(s => s.t !== 'erase').map(s => bounds({ strokes: [s], pics: [] })), ...page.pics.map(p => ({ x: p.x, y: p.y, w: p.w, h: p.h }))];
+}
+function sheets() {
+  const b = bounds(), all = items(), list = [];
+  const cols = b.w > ONE ? cut(b.x, b.x + b.w, COLUMN, all.map(i => [i.x, i.x + i.w])) : [[b.x, b.x + b.w]];
+  for (const [x0, x1] of cols) {
+    const here = all.filter(i => i.x < x1 && i.x + i.w > x0); if (!here.length) continue;
+    const top = Math.min(...here.map(i => i.y)), end = Math.max(...here.map(i => i.y + i.h));
+    for (const [y0, y1] of cut(top, end, PAGE, here.map(i => [i.y, i.y + i.h])))
+      if (here.some(i => i.y < y1 && i.y + i.h > y0)) list.push({ x: x0 - 20, y: y0 - 20, w: x1 - x0 + 40, h: y1 - y0 + 40 });
+  }
+  // A wide drawing gets split sideways, so start with one page showing how it fits together.
+  if (cols.length > 1) list.unshift({ x: b.x - 20, y: b.y - 20, w: b.w + 40, h: b.h + 40, whole: true });
+  return list;
+}
+async function pdfPages() {
+  const list = sheets(); if (list.length > 100) throw { message: 'That is more than 100 PDF pages. Paste it in parts.' };
+  for (let q = 1; ; q *= .7) {
+    const out = []; let total = 0;
+    for (const s of list) {
+      out.push(render(s, q * Math.min(2, (s.whole ? 3000 : 4400) / Math.max(s.w, s.h)), 'small')); total += out[out.length - 1].length;
+      say(`Making the PDF, page ${out.length} of ${list.length}…`); await new Promise(r => setTimeout(r));
+    }
+    if (total < 70e6) return out;
+  }
+}
+
+/* ---------- Tools ---------- */
+const row = $('toolrow'), groups = {};
+function button(label, on, group, value) {
+  const b = document.createElement('button'); b.textContent = label; b.onclick = on;
+  if (group) { (groups[group] ||= []).push([b, value]); }
+  row.append(b); return b;
+}
+const gap = () => { const s = document.createElement('span'); s.className = 'sep'; row.append(s); };
+function mark() {
+  const now = { tool, color, size };
+  for (const g in groups) for (const [b, v] of groups[g]) b.setAttribute('aria-pressed', v === now[g]);
+  $('stage').classList.toggle('move', tool === 'move'); redraw();
+}
+function setTool(t) { tool = t; mark(); }
+for (const [n, t, k] of [['Pen', 'pen', 'P'], ['Marker', 'marker', 'M'], ['Eraser', 'erase', 'E'], ['Move', 'move', 'V']]) button(n, () => setTool(t), 'tool', t).title = `${n} (${k})`;
+gap();
+for (const [n, c] of [['Black', '#1c211e'], ['Red', '#d23b2a'], ['Blue', '#2563c9'], ['Green', '#1d8a4e'], ['Yellow', '#e8b100'], ['White', '#ffffff']]) {
+  const b = button('', () => { color = c; if (tool !== 'marker') tool = 'pen'; mark(); }, 'color', c), i = document.createElement('i');
+  b.className = 'dot'; b.setAttribute('aria-label', n); i.style.background = c; b.append(i);
+}
+gap();
+for (const [n, s] of [['Thin', 1.5], ['Medium', 2.5], ['Thick', 5]]) {
+  const b = button('', () => { size = s; if (tool !== 'marker') tool = 'pen'; mark(); }, 'size', s), i = document.createElement('i');
+  b.className = 'dot size'; b.setAttribute('aria-label', n + ' line'); i.style.width = i.style.height = 4 + s * 2.6 + 'px'; b.append(i);
+}
+gap();
+const undoB = button('Undo', undo), redoB = button('Redo', redo); undoB.className = redoB.className = 'half';
+button('Add image', () => $('file').click());
+if (navigator.clipboard?.read) button('Paste image', async () => {
+  try {
+    const found = [];
+    for (const i of await navigator.clipboard.read()) { const t = i.types.find(t => t.startsWith('image/')); if (t) found.push(await i.getType(t)); }
+    found.length ? addPictures(found) : say('There is no image on the clipboard.', true);
+  } catch { say('The browser blocked the clipboard. Press Command + V instead.', true); }
+});
+gap();
+const paperB = $('paper'); paperB.onclick = () => { paper = { Lines: 'Dots', Dots: 'Plain', Plain: 'Lines' }[paper] || 'Lines'; memory.set('paper', paper); paperB.textContent = 'Paper: ' + paper; redraw(); };
+paperB.textContent = 'Paper: ' + paper;
+// Light unless asked otherwise, whatever the device is set to: it's meant to feel like paper.
+const lookB = $('look'), root = document.documentElement;
+const nameLook = () => lookB.textContent = root.classList.contains('dark') ? 'Light mode' : 'Dark mode';
+lookB.onclick = () => { memory.set('look', root.classList.toggle('dark') ? 'dark' : 'light'); nameLook(); };
+nameLook();
+const clearB = button('Clear page', () => { commit({ strokes: [], pics: [] }); view = { x: 0, y: 0, k: 1 }; redraw(); });
+// On the Mac itself this page is the app in front, so the button would save its own message box.
+$('register').hidden = ['localhost', '127.0.0.1'].includes(location.hostname);
+$('hint').textContent = matchMedia('(pointer:fine)').matches ? 'Draw anywhere, or press Command + V to paste a screenshot' : 'Draw anywhere, or tap Add image for a screenshot';
+
+document.addEventListener('keydown', e => {
+  if (!token || document.querySelector('dialog[open]')) return;
+  const cmd = e.metaKey || e.ctrlKey, key = e.key.toLowerCase(), typing = document.activeElement === $('text');
+  if (cmd && e.key === 'Enter') { e.preventDefault(); if (!$('paste').disabled) send(e.shiftKey); return; }
+  if (typing) return;
+  if (cmd && key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  else if (!cmd && !e.altKey) {
+    const t = { p: 'pen', m: 'marker', e: 'erase', v: 'move' }[key]; if (t) setTool(t);
+    if ((key === 'backspace' || key === 'delete') && tool === 'move' && picked) $('removePic').click();
+  }
+});
+
+/* ---------- Sending ---------- */
+function buttons() {
+  const nothing = !$('text').value.trim() && empty();
+  $('paste').disabled = $('pasteEnter').disabled = busy || !current() || nothing; $('register').disabled = busy;
+  undoB.disabled = !history.length; redoB.disabled = !undone.length; clearB.disabled = empty();
+  const pdf = isBig() ? ' PDF' : ''; $('paste').textContent = 'Paste' + pdf; $('pasteEnter').textContent = 'Paste' + pdf + ' + Enter';
+}
+async function send(enter, extra = {}) {
+  const b = current(); if (!b || busy) return;
+  busy = true; buttons(); say('Pasting into ' + b.name + '…');
+  try {
+    const job = { id: b.id, text: $('text').value.trim() ? $('text').value : '', enter, ...extra }, big = isBig() && hasInk(), image = big ? null : picture();
+    if (big) { job.pages = await pdfPages(); say('Pasting into ' + b.name + '…'); } else if (image) job.image = image; else if (!job.text) throw { message: 'The page is empty.' };
+    const entry = record(b), r = await api('send', job);
+    keep({ ...entry, sent: !!r.entered });
+    if (r.entered === false) {   // keep the page: it may not have been sent
+      say(`Pasted into ${b.name} and pressed Enter, but it doesn't look sent. Check it on the Mac. Your page is still here.`, true);
+      refresh(); busy = false; buttons(); return;
+    }
+    $('text').value = ''; saveDraft();   // the drawing stays until it's cleared by hand
+    say('Pasted ' + (big ? `a ${job.pages.length}-page PDF ` : '') + 'into ' + b.name + (!enter ? '.' : r.entered ? ' and sent.' : ' and pressed Enter.') + (r.attached === false ? ` But ${b.app} doesn't show the PDF, so it may have refused it. Check it on the Mac.` : r.seen || r.attached || r.entered ? '' : ' Check it on the Mac.'), r.attached === false);
+    refresh();
+  } catch (e) {
+    if (e.code === 'other_context') {
+      say('Not pasted.', true); $('otherMsg').textContent = e.message; $('other').returnValue = 'cancel';
+      $('other').onclose = () => { const v = $('other').returnValue; if (v === 'once' || v === 'remember') send(enter, { force: true, remember: v === 'remember' }); };
+      $('other').showModal();
+    } else say(e.message || 'Something went wrong. Nothing was pasted.', true);
+  }
+  busy = false; buttons();
+}
+$('paste').onclick = () => send(false);
+$('pasteEnter').onclick = () => send(true);
+$('text').oninput = () => { buttons(); saveDraft(); };
+
+/* ---------- Draft: survives a reload or a closed tab ---------- */
+const db = new Promise(ok => { const r = indexedDB.open('inputter', 1); r.onupgradeneeded = () => r.result.createObjectStore('d'); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); });
+const ask = (r, no) => new Promise(ok => { r.onsuccess = () => ok(r.result); r.onerror = () => ok(no); });
+
+/* ---------- History: the last 100 pastes, kept in this browser under the time they were made ---------- */
+const KEEP = 100, times = IDBKeyRange.bound(0, Infinity);
+const bare = pics => pics.map(({ bmp, ...p }) => p);
+const withPictures = async pics => { const out = []; for (const p of pics) try { out.push({ ...p, bmp: await createImageBitmap(p.blob) }); } catch {} return out; };
+function record(b) {
+  const r = bounds(), box = r && { x: r.x - 20, y: r.y - 20, w: r.w + 40, h: r.h + 40 };
+  return { at: Date.now(), box: b.id, to: short(b), app: b.app, text: $('text').value.trim() ? $('text').value : '', strokes: page.strokes, pics: bare(page.pics),
+    thumb: box && 'data:image/png;base64,' + render(box, Math.min(1, 480 / Math.max(box.w, box.h))) };
+}
+async function keep(entry) {
+  const d = await db; if (!d) return;
+  try {
+    const s = d.transaction('d', 'readwrite').objectStore('d'); s.put(entry, entry.at);
+    const keys = await ask(s.getAllKeys(times), []); for (const k of keys.slice(0, -KEEP)) s.delete(k);
+  } catch {}
+}
+async function showHistory() {
+  const d = await db, all = d ? (await ask(d.transaction('d').objectStore('d').getAll(times), [])).reverse() : [];
+  const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  $('sentList').replaceChildren(...all.map(h => {
+    const li = make('li'), open = make('button', 'open'), about = make('span', 'about', h.to), del = make('button', '', 'Delete');
+    const when = new Date(h.at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    if (h.thumb) { const i = make('img'); i.src = h.thumb; i.alt = h.text || 'Drawing'; open.append(i); } else open.append(make('span', 'words', h.text));
+    about.append(make('small', '', `${h.app}, ${h.sent ? 'sent' : 'pasted'} ${when}`)); open.append(about);
+    open.onclick = () => reopen(h);
+    del.setAttribute('aria-label', `Delete ${h.to}, ${when}`);
+    del.onclick = () => { if (del.textContent === 'Delete') { del.textContent = 'Tap again to delete'; return; } d.transaction('d', 'readwrite').objectStore('d').delete(h.at); li.remove(); };
+    li.append(open, del); return li;
+  }));
+  if (!all.length) $('sentList').append(make('li', 'note', 'Nothing yet. Everything you paste from this device is kept here.'));
+  if (!$('sent').open) $('sent').showModal();
+}
+async function reopen(h) {
+  if (busy) return;
+  const had = !empty(), pics = await withPictures(h.pics);
+  $('sent').close();
+  if (h.strokes.length || pics.length) { commit({ strokes: h.strokes, pics }); view = { x: 0, y: 0, k: 1 }; showAll(); }
+  if (h.text && !$('text').value.trim()) $('text').value = h.text;
+  if (boxes.some(b => b.id === h.box)) choose(h.box);
+  renderBoxes(); saveDraft();
+  say('Opened from history.' + (had && (h.strokes.length || pics.length) ? ' Undo brings back the page you had.' : ''));
+}
+$('past').onclick = showHistory;
+$('sentClose').onclick = () => $('sent').close();
+
+let saving, restored = false;
+function saveDraft() { if (restored) { clearTimeout(saving); saving = setTimeout(saveNow, 400); } }
+async function saveNow() {
+  clearTimeout(saving); const d = await db; if (!d || !restored) return;
+  const t = d.transaction('d', 'readwrite'); t.objectStore('d').put({ text: $('text').value, strokes: page.strokes, pics: bare(page.pics) }, 'page');
+  return new Promise(ok => { t.oncomplete = () => ok(true); t.onerror = t.onabort = () => ok(false); });   // a reload has to wait for this
+}
+(async () => {
+  const d = await db;
+  const v = d && await ask(d.transaction('d').objectStore('d').get('page'), null);
+  if (v && empty() && !$('text').value) {
+    const list = await withPictures(v.pics);
+    if (empty()) { $('text').value = v.text; page = { strokes: v.strokes, pics: list }; }
+  }
+  restored = true; redraw(); buttons();
+})();
+
+const link = location.hash.match(/^#pair=(\d{6})$/);
+if (link) window.history.replaceState(null, '', '/');
+if (link && !token) pairWith(link[1]); else show();
+mark(); buttons();
+setInterval(() => { if (!document.hidden && !busy) refresh(); }, 4000);
+document.addEventListener('visibilitychange', () => { document.hidden ? saveNow() : refresh(); });
+</script>
+</body>
+</html>

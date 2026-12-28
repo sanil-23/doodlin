@@ -1,0 +1,8 @@
+{
+  "name": "Doodlin", "short_name": "Doodlin", "start_url": "/", "display": "standalone",
+  "background_color": "#eceeeb", "theme_color": "#1f6b4a",
+  "icons": [
+    { "src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,301 @@
+import AppKit
+import ApplicationServices
+import Carbon.HIToolbox
+import CoreImage.CIFilterBuiltins
+
+func argument(_ name: String) -> String? {
+    let a = CommandLine.arguments
+    guard let i = a.firstIndex(of: name), i + 1 < a.count else { return nil }
+    return a[i + 1]
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let port = UInt16(argument("--port") ?? "") ?? 4747
+    private var store: Store!
+    private var engine: Engine!
+    private var server: Server?
+    private let pairing = Pairing()
+    private var status: NSStatusItem!
+    private var pairWindow: NSWindow?
+    private var hotKey: EventHotKeyRef?
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        let dir = argument("--data").map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("Inputter")
+        do {
+            store = try Store(directory: dir)
+            engine = Engine(store: store, diagnostics: dir.appendingPathComponent("last-failed-register.txt"))
+            server = try Server(port: port, isPaired: { [store] in store!.isPaired(token: $0) }, onFailure: { e in
+                DispatchQueue.main.async { self.fatal("Doodlin couldn't use port \(self.port).", e) }
+            }, handler: { [weak self] in self?.handle($0, $1) })
+        } catch { return fatal("Doodlin couldn't start.", "\(error)") }
+        if let code = argument("--pair-code") { _ = pairing.start(fixed: code) }
+
+        status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let icon = Bundle.main.url(forResource: "menubar", withExtension: "svg").flatMap { NSImage(contentsOf: $0) }
+            ?? NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: nil)
+        icon?.size = NSSize(width: 18, height: 18)
+        icon?.isTemplate = true   // black or white to suit the menu bar
+        icon?.accessibilityDescription = "Doodlin"
+        status.button?.image = icon
+        let menu = NSMenu()
+        menu.delegate = self
+        status.menu = menu
+        installHotKey()
+
+        if !Engine.trusted { askForPermission() }
+    }
+
+    private func fatal(_ title: String, _ detail: String) {
+        alert(title, detail)
+        NSApp.terminate(nil)
+    }
+
+    private func alert(_ title: String, _ detail: String) {
+        let a = NSAlert()
+        a.messageText = title
+        a.informativeText = detail
+        NSApp.activate(ignoringOtherApps: true)
+        a.runModal()
+    }
+
+    @objc private func askForPermission() {
+        AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+    }
+
+    // MARK: Menu
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        func add(_ title: String, _ action: Selector?, _ key: String = "") -> NSMenuItem {
+            let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            i.target = self
+            menu.addItem(i)
+            return i
+        }
+        if !Engine.trusted {
+            _ = add("Allow Accessibility access…", #selector(askForPermission))
+            menu.addItem(.separator())
+        }
+        let r = add("Register selected box", #selector(registerFromMenu), "i")
+        r.keyEquivalentModifierMask = [.control, .option, .command]
+        let boxes = store.boxes
+        if !boxes.isEmpty {
+            let sub = NSMenu()
+            for b in boxes {
+                let i = NSMenuItem(title: "Remove “\(b.name)”", action: #selector(removeBox(_:)), keyEquivalent: "")
+                i.target = self
+                i.representedObject = b.id
+                sub.addItem(i)
+            }
+            add("Saved boxes (\(boxes.count))", nil).submenu = sub
+        }
+        menu.addItem(.separator())
+        _ = add("Pair a tablet or phone…", #selector(pair))
+        _ = add("Open board on this Mac", #selector(openHere))
+        if !store.devices.isEmpty {
+            _ = add("Forget all devices (\(store.devices.count))", #selector(forgetDevices))
+        }
+        menu.addItem(.separator())
+        _ = add("Quit Doodlin", #selector(quit), "q")
+    }
+
+    @objc private func quit() { NSApp.terminate(nil) }
+    @objc private func forgetDevices() { store.forgetDevices() }
+    @objc private func removeBox(_ i: NSMenuItem) {
+        guard let id = i.representedObject as? String else { return }
+        engine.queue.async { self.engine.forget(id) }
+    }
+
+    private func installHotKey() {
+        var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+            DispatchQueue.main.async { delegate.registerFromMenu() }
+            return noErr
+        }, 1, &type, nil, nil)
+        RegisterEventHotKey(UInt32(kVK_ANSI_I), UInt32(controlKey | optionKey | cmdKey),
+                            EventHotKeyID(signature: 0x494E5054, id: 1), GetApplicationEventTarget(), 0, &hotKey)
+    }
+
+    @objc func registerFromMenu() {
+        guard Engine.trusted else { return askForPermission() }
+        let previous = NSWorkspace.shared.frontmostApplication
+        engine.queue.async {
+            do {
+                var (box, element) = try self.engine.capture()
+                DispatchQueue.main.async {
+                    let a = NSAlert()
+                    a.messageText = "Save this input box"
+                    a.informativeText = "It will appear on your tablet under this name."
+                    let field = NSTextField(string: box.name)
+                    field.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
+                    a.accessoryView = field
+                    a.addButton(withTitle: "Save")
+                    a.addButton(withTitle: "Cancel")
+                    a.window.initialFirstResponder = field
+                    NSApp.activate(ignoringOtherApps: true)
+                    if a.runModal() == .alertFirstButtonReturn {
+                        let name = field.stringValue.trimmingCharacters(in: .whitespaces)
+                        if !name.isEmpty { box.name = name }
+                        let final = box
+                        self.engine.queue.async { self.engine.save(final, element) }
+                    }
+                    previous?.activate()
+                }
+            } catch {
+                let m = (error as? InputError)?.message ?? "\(error)"
+                DispatchQueue.main.async { self.alert("Couldn't save this box", m); previous?.activate() }
+            }
+        }
+    }
+
+    // MARK: Pairing
+
+    @objc private func openHere() {
+        NSWorkspace.shared.open(URL(string: "http://localhost:\(port)/#pair=\(pairing.start())")!)
+    }
+
+    @objc private func pair() {
+        guard let ip = localAddress() else {
+            return alert("No Wi-Fi address", "Connect this Mac to the same Wi-Fi as your tablet, then try again.")
+        }
+        let code = pairing.start(), base = "http://\(ip):\(port)"
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data("\(base)/#pair=\(code)".utf8)
+        let image = NSImage(size: NSSize(width: 220, height: 220))
+        if let ci = filter.outputImage?.transformed(by: .init(scaleX: 8, y: 8)) { image.addRepresentation(NSCIImageRep(ciImage: ci)) }
+        let qr = NSImageView(image: image)
+        qr.imageScaling = .scaleProportionallyUpOrDown
+        qr.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        qr.heightAnchor.constraint(equalToConstant: 220).isActive = true
+        func label(_ s: String, _ font: NSFont) -> NSTextField {
+            let l = NSTextField(wrappingLabelWithString: s)
+            l.font = font
+            l.alignment = .center
+            l.widthAnchor.constraint(lessThanOrEqualToConstant: 280).isActive = true
+            return l
+        }
+        let stack = NSStackView(views: [
+            label("Scan with your tablet or phone", .boldSystemFont(ofSize: 15)), qr,
+            label("Or open \(base) and enter", .systemFont(ofSize: 13)),
+            label(code, .monospacedDigitSystemFont(ofSize: 30, weight: .semibold)),
+            label("Works once, for 5 minutes. Use Wi-Fi you trust: the connection is not encrypted.", .systemFont(ofSize: 11)),
+        ])
+        stack.orientation = .vertical
+        stack.spacing = 12
+        stack.edgeInsets = NSEdgeInsets(top: 20, left: 24, bottom: 20, right: 24)
+        let w = pairWindow ?? NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.title = "Pair a device"
+        w.contentView = stack
+        w.setContentSize(stack.fittingSize)
+        w.center()
+        pairWindow = w
+        NSApp.activate(ignoringOtherApps: true)
+        w.makeKeyAndOrderFront(nil)
+    }
+
+    // MARK: API
+
+    /// Changes whenever the page does, so open tablets know to reload.
+    private lazy var pageVersion: String = Bundle.main.url(forResource: "index", withExtension: "html")
+        .flatMap { try? String(contentsOf: $0, encoding: .utf8) }.map { sha256($0) } ?? ""
+
+    private func describe(_ b: Box) -> [String: Any] {
+        ["id": b.id, "name": b.name, "app": b.appName, "weak": b.contextIsWeak,
+         "used": b.lastUsed != nil]
+    }
+
+    private func handle(_ r: HTTPRequest, _ done: @escaping (HTTPResponse) -> Void) {
+        func fail(_ e: Error) {
+            let i = e as? InputError ?? InputError("failed", "\(e)")
+            done(.json(["error": i.code, "message": i.message], status: 409))
+        }
+        let j = r.json
+        switch (r.method, r.path) {
+        case ("GET", "/"):
+            guard let u = Bundle.main.url(forResource: "index", withExtension: "html"), let d = try? Data(contentsOf: u)
+            else { return done(.json(["error": "missing_page"], status: 500)) }
+            done(HTTPResponse(type: "text/html; charset=utf-8", body: d))
+
+        case ("GET", "/icon.png"), ("GET", "/manifest.webmanifest"):
+            guard let u = Bundle.main.resourceURL?.appendingPathComponent(String(r.path.dropFirst())), let d = try? Data(contentsOf: u)
+            else { return done(.json(["error": "not_found"], status: 404)) }
+            done(HTTPResponse(type: r.path == "/icon.png" ? "image/png" : "application/manifest+json", body: d))
+
+        case ("POST", "/api/pair"):
+            guard let code = j["code"] as? String, pairing.redeem(code) else {
+                return done(.json(["error": "bad_code", "message": "That code is wrong or has expired."], status: 403))
+            }
+            let token = randomToken()
+            store.add(Device(name: String((j["name"] as? String ?? "Device").prefix(40)), tokenHash: sha256(token)))
+            DispatchQueue.main.async { self.pairWindow?.close() }
+            done(.json(["token": token]))
+
+        case ("GET", "/api/state"):
+            done(.json(["boxes": store.recentBoxes.map(describe), "trusted": Engine.trusted, "locked": Engine.locked, "page": pageVersion]))
+
+        case ("POST", "/api/register"):
+            engine.queue.async {
+                do {
+                    let (box, e) = try self.engine.capture()
+                    self.engine.save(box, e)
+                    done(.json(["box": self.describe(box)]))
+                } catch { fail(error) }
+            }
+
+        case ("POST", "/api/box"):
+            engine.queue.async {
+                guard let id = j["id"] as? String, var b = self.store.box(id) else {
+                    return fail(InputError("gone", "That box is no longer saved."))
+                }
+                if j["remove"] as? Bool == true { self.engine.forget(id); return done(.json(["ok": true])) }
+                if let n = (j["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !n.isEmpty {
+                    b.name = String(n.prefix(80))
+                }
+                self.store.update(b)
+                done(.json(["box": self.describe(b)]))
+            }
+
+        case ("POST", "/api/send"):
+            var image: Data?
+            if let s = j["image"] as? String {
+                guard let d = Data(base64Encoded: s), d.starts(with: [0x89, 0x50, 0x4E, 0x47]) else {
+                    return fail(InputError("bad_image", "The drawing couldn't be read."))
+                }
+                image = d
+            }
+            var pages: [Data] = []
+            if let list = j["pages"] as? [String] {
+                pages = list.compactMap { Data(base64Encoded: $0) }
+                guard pages.count == list.count, pages.count <= 100 else {
+                    return fail(InputError("bad_image", "The drawing couldn't be read."))
+                }
+            }
+            let request = Engine.Request(id: j["id"] as? String ?? "", text: j["text"] as? String ?? "", image: image,
+                                         pdfPages: pages,
+                                         enter: j["enter"] as? Bool ?? false,
+                                         allowOtherContext: j["force"] as? Bool ?? false,
+                                         remember: j["remember"] as? Bool ?? false,
+                                         checkOnly: j["check"] as? Bool ?? false)
+            engine.queue.async {
+                do {
+                    let o = try self.engine.send(request)
+                    var reply: [String: Any] = ["ok": true, "seen": o.textSeen]
+                    if let f = o.fileSeen { reply["attached"] = f }
+                    if let e = o.entered { reply["entered"] = e }
+                    done(.json(reply))
+                } catch { fail(error) }
+            }
+
+        default: done(.json(["error": "not_found"], status: 404))
+        }
+    }
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()
