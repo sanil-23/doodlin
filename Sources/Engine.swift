@@ -384,15 +384,21 @@ final class Engine {
             }
         }
 
+        // Getting ready takes a moment, and someone may have switched apps meanwhile: Command + V goes to whatever is in front.
+        let stillInFront = {
+            guard stillReady() else { throw InputError("no_focus", "Someone switched to another app on the Mac, so nothing was pasted. Try again.") }
+        }
         var outcome = Outcome()
         let areas: [(AXUIElement, [String: Int])] = r.enter && (pdf != nil || r.image != nil)
             ? AX.chain(element).prefix(8).compactMap { e in parts(of: e).map { (e, $0) } } : []
         if let pdf {
             let window = AX.window(of: element), before = mentions(pdf.lastPathComponent, in: window)
+            try stillInFront()
             lastCount = paste { $0.setString(pdf.absoluteString, forType: .fileURL) }
             Thread.sleep(forTimeInterval: 1.5)
             outcome.fileSeen = poll(3, every: 0.5) { mentions(pdf.lastPathComponent, in: window) > before }
         } else if let png = r.image {
+            try stillInFront()
             lastCount = paste { $0.setData(png, forType: .png) }
             Thread.sleep(forTimeInterval: 1.5)   // attaching an image takes a moment
         }

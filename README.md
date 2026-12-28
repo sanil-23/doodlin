@@ -4,7 +4,13 @@ Write or draw on a tablet or phone and paste it into a saved input box on this M
 
 A menu bar app serves the page on port 4747. The other device only needs a browser on the same Wi-Fi.
 
-## Run
+## Install
+
+1. Download `Doodlin-<version>.dmg` from [Releases](https://github.com/sanil-23/doodlin/releases/latest), open it and drag Doodlin to Applications. It needs macOS 14 or later and runs on Apple silicon and Intel.
+2. Open Doodlin. macOS will say it can't check the app, because it isn't notarised by Apple. Click **Done**, then go to System Settings > Privacy & Security, scroll down and click **Open Anyway**. This is only needed once.
+3. Look for the "d" in the menu bar, then follow the steps under **Set up**.
+
+## Build it yourself
 
 ```bash
 ./build.sh
@@ -13,6 +19,10 @@ A menu bar app serves the page on port 4747. The other device only needs a brows
 ```bash
 open build/Doodlin.app
 ```
+
+`release.sh` makes the disk image for a release.
+
+## Set up
 
 1. Allow Doodlin in System Settings > Privacy & Security > Accessibility.
 2. Menu bar icon > **Pair a tablet or phone…**, then scan the code.
