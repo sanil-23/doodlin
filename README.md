@@ -55,3 +55,7 @@ The app used to be called Inputter. Its hidden ID (`local.inputter`), signing ce
 
 Data is in `~/Library/Application Support/Inputter`. It holds box names, window titles and layout clues, never what was typed.
 If saving a box fails, `last-failed-register.txt` there says what the app revealed.
+
+## Licence
+
+[MIT](LICENSE)
