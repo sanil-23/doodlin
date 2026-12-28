@@ -17,7 +17,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let pairing = Pairing()
     private var status: NSStatusItem!
     private var pairWindow: NSWindow?
-    private var hotKey: EventHotKeyRef?
+    private var hotKeys: [EventHotKeyRef?] = []
+    private let inbox = Inbox()
+    private var openedEarly: [URL] = []   // files that arrived before we finished starting
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let dir = argument("--data").map { URL(fileURLWithPath: $0) }
@@ -42,7 +44,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         status.menu = menu
-        installHotKey()
+        installHotKeys()
+        if !openedEarly.isEmpty { application(NSApp, open: openedEarly) }
 
         if !Engine.trusted { askForPermission() }
     }
@@ -80,6 +83,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let r = add("Register selected box", #selector(registerFromMenu), "i")
         r.keyEquivalentModifierMask = [.control, .option, .command]
+        let p = add("Send copied image to tablet", #selector(sendCopiedImage), "d")
+        p.keyEquivalentModifierMask = [.control, .option, .command]
         let boxes = store.boxes
         if !boxes.isEmpty {
             let sub = NSMenu()
@@ -108,15 +113,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         engine.queue.async { self.engine.forget(id) }
     }
 
-    private func installHotKey() {
+    private func installHotKeys() {
         var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-            DispatchQueue.main.async { delegate.registerFromMenu() }
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+            var key = EventHotKeyID()
+            GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
+                              MemoryLayout<EventHotKeyID>.size, nil, &key)
+            let id = key.id
+            DispatchQueue.main.async { id == 2 ? delegate.sendCopiedImage() : delegate.registerFromMenu() }
             return noErr
         }, 1, &type, nil, nil)
-        RegisterEventHotKey(UInt32(kVK_ANSI_I), UInt32(controlKey | optionKey | cmdKey),
-                            EventHotKeyID(signature: 0x494E5054, id: 1), GetApplicationEventTarget(), 0, &hotKey)
+        for (id, key) in [(1, kVK_ANSI_I), (2, kVK_ANSI_D)] {
+            var ref: EventHotKeyRef?
+            RegisterEventHotKey(UInt32(key), UInt32(controlKey | optionKey | cmdKey),
+                                EventHotKeyID(signature: 0x494E5054, id: UInt32(id)), GetApplicationEventTarget(), 0, &ref)
+            hotKeys.append(ref)
+        }
     }
+
+    // MARK: Images for the tablet
+
+    @objc func sendCopiedImage() {
+        let images = Inbox.copied()
+        guard !images.isEmpty else {
+            return alert("No image copied", "Copy an image first, or press Control + Shift + Command + 4 to copy part of the screen.")
+        }
+        put(images)
+    }
+
+    /// "Open With > Doodlin", or `open -g -a Doodlin picture.png` from any tool on this Mac.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard store != nil else { openedEarly += urls; return }
+        openedEarly = []
+        let files = urls.filter(\.isFileURL), images = files.compactMap(Inbox.read)
+        if images.count < files.count { alert("Couldn't open \(files.count == 1 ? "that file" : "some files")", "Doodlin can only send images to your tablet.") }
+        if !images.isEmpty { put(images) }
+    }
+
+    private func put(_ images: [(type: String, data: Data)]) {
+        guard !store.devices.isEmpty else {
+            return alert("Nothing is paired yet", "Choose “Pair a tablet or phone…” in the Doodlin menu, then send the image again.")
+        }
+        images.forEach(inbox.add)
+        // A short note beside the icon, since nothing else on the Mac shows that it worked.
+        status.length = NSStatusItem.variableLength
+        status.button?.imagePosition = .imageLeading
+        status.button?.title = inbox.pageIsOpen ? " Sent to tablet" : " Open Doodlin on your tablet"
+        noteEnds?.cancel()
+        let end = DispatchWorkItem { [status] in
+            status?.button?.title = ""
+            status?.button?.imagePosition = .imageOnly
+            status?.length = NSStatusItem.squareLength
+        }
+        noteEnds = end
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: end)
+    }
+    private var noteEnds: DispatchWorkItem?
 
     @objc func registerFromMenu() {
         guard Engine.trusted else { return askForPermission() }
@@ -234,7 +286,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             done(.json(["token": token]))
 
         case ("GET", "/api/state"):
-            done(.json(["boxes": store.recentBoxes.map(describe), "trusted": Engine.trusted, "locked": Engine.locked, "page": pageVersion]))
+            done(.json(["boxes": store.recentBoxes.map(describe), "trusted": Engine.trusted, "locked": Engine.locked, "page": pageVersion,
+                        "inbox": inbox.waiting()]))
+
+        case ("GET", let path) where path.hasPrefix("/api/inbox/"):
+            guard let i = inbox.item(String(path.dropFirst(11))) else { return done(.json(["error": "not_found"], status: 404)) }
+            done(HTTPResponse(type: i.type, body: i.data))
 
         case ("POST", "/api/register"):
             engine.queue.async {

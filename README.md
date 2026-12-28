@@ -38,14 +38,40 @@ If it is switched on but not working, run `tccutil reset Accessibility local.inp
 ## The scratchpad
 
 - Draw with a pen, finger or mouse. Pen pressure changes the line width, and once a pen is used, a resting palm is ignored.
-- Paste a screenshot with Command + V, drop it on the page, or tap **Add image**, then draw on top.
-- One finger moves the page once you've used a pen (the **Finger** button on the page changes this); two fingers (or scrolling) always do. Pinch (or Command + scroll) zooms, and **More space** moves down.
-- Pasting leaves the page as it is until you tap **Clear page**. **History** keeps the last 100 pastes in that browser; tap one to carry on from it.
+- **Pen**, **Ballpoint**, **Pencil**, **Brush** and **Marker** each remember their own colour, size and opacity. The marker keeps writing underneath it dark.
+- **Colour** opens the full picker: spectrum, swatches, opacity, hex and RGB, recent colours, and a dropper that picks a colour from the page. The nine quick colours can be replaced there.
+- **Shapes** draws lines, arrows, rectangles, circles and triangles, outlined or filled. With any pen, hold still at the end of a stroke to tidy it into a shape.
+- **Eraser** rubs out an area or whole strokes. A pen's side button or eraser end works at any time.
+- **Select**: draw around things or tap one, then move, resize, recolour, duplicate or delete them.
+- Paste a screenshot with Command + V, drop it on the page, or tap **Image**, then draw on top.
+- One finger moves the page once you've used a pen (**Page** > **Finger** changes this); two fingers (or scrolling) always do. Pinch (or Command + scroll) zooms, and **More space** moves down.
+- Pasting leaves the page as it is until you tap **Page** > **Clear page**. **History** keeps the last 100 pastes in that browser; tap one to carry on from it.
+- For more room, hide the tools with the first button in the top bar and the sessions with **Hide**. The first button then shows the tool in use; tap it to bring the tools back.
 - The page has no edges. A drawing too big for one readable image is pasted as a PDF, split in the gaps between things.
   The button says **Paste PDF** when that will happen. PDFs are kept in `~/Library/Caches/Inputter` for a day, then removed at the next PDF.
-- Keys: P pen, M marker, E eraser, V move, Command + Z undo, Command + Return paste, Command + Shift + Return paste and press Enter.
+- Keys: P pen, B ballpoint, N pencil, R brush, M marker, E eraser, V select, S shapes, [ and ] size, arrow keys and Delete for what is selected, Command + D duplicate, Command + Z undo, Command + Return paste, Command + Shift + Return paste and press Enter.
 - The page is kept in that browser if you reload. Boxes used most recently come first.
 - To open it on this Mac: menu bar icon > **Open board on this Mac**.
+
+## Send an image from the Mac to the tablet
+
+Mark up a screenshot, a design or a picture an AI made, then paste it back into the chat.
+
+- Copy an image and press Control + Option + Command + D (or menu bar icon > **Send copied image to tablet**).
+  Control + Shift + Command + 4 copies part of the screen.
+- Or right-click an image file and choose Open With > Doodlin.
+- If the page is empty the image is placed on it. Otherwise choose **New page** or **Add to this page**; Undo brings the old page back.
+
+Claude Code, Codex and other tools that can run commands can send one too:
+
+```bash
+open -g -a Doodlin picture.png
+```
+
+To have them do it without being asked, add a line to your `CLAUDE.md` or `AGENTS.md`:
+"When I ask to see or mark up an image, run `open -g -a Doodlin <file>` to put it on my tablet."
+
+Every open Doodlin page gets the image. The Mac keeps the last 10 in memory for a day, until Doodlin quits.
 
 ## How a box is found again
 
@@ -68,4 +94,4 @@ If saving a box fails, `last-failed-register.txt` there says what the app reveal
 
 ## Licence
 
-[MIT](LICENSE)
+[MIT](LICENSE). The toolbar icons are from [Lucide](https://lucide.dev) (ISC, parts MIT).
