@@ -9,6 +9,17 @@ func argument(_ name: String) -> String? {
     return a[i + 1]
 }
 
+/// Shortcuts offered for taking a screenshot. "off" is saved when none is wanted.
+struct ShotKey {
+    let id: String, name: String, letter: String, code: Int, carbon: Int, flags: NSEvent.ModifierFlags
+    static let all = [
+        ShotKey(id: "opt-d", name: "Option + D", letter: "d", code: kVK_ANSI_D, carbon: optionKey, flags: .option),
+        ShotKey(id: "opt-s", name: "Option + S", letter: "s", code: kVK_ANSI_S, carbon: optionKey, flags: .option),
+        ShotKey(id: "ctrl-opt-d", name: "Control + Option + D", letter: "d", code: kVK_ANSI_D, carbon: controlKey | optionKey,
+                flags: [.control, .option]),
+    ]
+}
+
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let port = UInt16(argument("--port") ?? "") ?? 4747
     private var store: Store!
@@ -18,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var status: NSStatusItem!
     private var pairWindow: NSWindow?
     private var hotKeys: [EventHotKeyRef?] = []
+    private var shotHotKey: EventHotKeyRef?
+    private var capturing: Process?
     private let inbox = Inbox()
     private var openedEarly: [URL] = []   // files that arrived before we finished starting
 
@@ -83,8 +96,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let r = add("Register selected box", #selector(registerFromMenu), "i")
         r.keyEquivalentModifierMask = [.control, .option, .command]
+        let s = add("Screenshot to tablet", #selector(takeScreenshot), shotKey?.letter ?? "")
+        s.keyEquivalentModifierMask = shotKey?.flags ?? []
         let p = add("Send copied image to tablet", #selector(sendCopiedImage), "d")
         p.keyEquivalentModifierMask = [.control, .option, .command]
+        let keys = NSMenu()
+        for (id, name) in ShotKey.all.map({ ($0.id, $0.name) }) + [("off", "None")] {
+            let i = NSMenuItem(title: name, action: #selector(chooseShotKey(_:)), keyEquivalent: "")
+            i.target = self
+            i.representedObject = id
+            i.state = id == shotKey?.id ?? "off" ? .on : .off
+            keys.addItem(i)
+        }
+        add("Screenshot shortcut", nil).submenu = keys
         let boxes = store.boxes
         if !boxes.isEmpty {
             let sub = NSMenu()
@@ -120,7 +144,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
                               MemoryLayout<EventHotKeyID>.size, nil, &key)
             let id = key.id
-            DispatchQueue.main.async { id == 2 ? delegate.sendCopiedImage() : delegate.registerFromMenu() }
+            DispatchQueue.main.async {
+                switch id {
+                case 2: delegate.sendCopiedImage()
+                case 3: delegate.takeScreenshot()
+                default: delegate.registerFromMenu()
+                }
+            }
             return noErr
         }, 1, &type, nil, nil)
         for (id, key) in [(1, kVK_ANSI_I), (2, kVK_ANSI_D)] {
@@ -129,14 +159,72 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                 EventHotKeyID(signature: 0x494E5054, id: UInt32(id)), GetApplicationEventTarget(), 0, &ref)
             hotKeys.append(ref)
         }
+        _ = installShotKey()
+    }
+
+    private var shotKey: ShotKey? { let id = store.shotKey ?? "opt-d"; return ShotKey.all.first { $0.id == id } }
+
+    private func installShotKey() -> Bool {
+        if let old = shotHotKey { UnregisterEventHotKey(old); shotHotKey = nil }
+        guard let k = shotKey else { return true }
+        return RegisterEventHotKey(UInt32(k.code), UInt32(k.carbon), EventHotKeyID(signature: 0x494E5054, id: 3),
+                                   GetApplicationEventTarget(), 0, &shotHotKey) == noErr
+    }
+
+    @objc private func chooseShotKey(_ i: NSMenuItem) {
+        store.shotKey = i.representedObject as? String
+        if !installShotKey() { alert("That shortcut is taken", "Another app is using it. Choose a different one in the Doodlin menu.") }
     }
 
     // MARK: Images for the tablet
 
+    /// The Mac's own capture: drag over an area, Space for a window, Esc to cancel. The clipboard is left alone.
+    @objc func takeScreenshot() {
+        guard capturing == nil else { return }
+        guard !store.devices.isEmpty else {
+            return alert("Nothing is paired yet", "Choose “Pair a tablet or phone…” in the Doodlin menu, then take the screenshot again.")
+        }
+        guard CGPreflightScreenCaptureAccess() else { return askToSeeScreen() }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("doodlin-\(UUID().uuidString).png")
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        p.arguments = ["-i", "-o", "-t", "png", file.path]
+        p.terminationHandler = { [weak self] _ in
+            let taken = FileManager.default.fileExists(atPath: file.path)   // no file: cancelled
+            let image = Inbox.read(file)
+            try? FileManager.default.removeItem(at: file)
+            DispatchQueue.main.async {
+                self?.capturing = nil
+                if let image { self?.put([image]) }
+                else if taken { self?.alert("Couldn't read the screenshot", "Try taking it again.") }
+            }
+        }
+        do { try p.run(); capturing = p } catch { alert("Couldn't take a screenshot", error.localizedDescription) }
+    }
+
+    /// macOS shows its own question only once, so after that we point to the setting ourselves.
+    private func askToSeeScreen() {
+        if !store.askedToSeeScreen {
+            store.askedToSeeScreen = true
+            if CGRequestScreenCaptureAccess() { takeScreenshot() }
+            return
+        }
+        let a = NSAlert()
+        a.messageText = "Allow Doodlin to take screenshots"
+        a.informativeText = "Turn on Doodlin in System Settings > Privacy & Security > Screen & System Audio Recording. If it is already on, quit Doodlin and open it again."
+        a.addButton(withTitle: "Open Settings")
+        a.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        if a.runModal() == .alertFirstButtonReturn {
+            _ = CGRequestScreenCaptureAccess()   // makes sure Doodlin is in the list
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
+        }
+    }
+
     @objc func sendCopiedImage() {
         let images = Inbox.copied()
         guard !images.isEmpty else {
-            return alert("No image copied", "Copy an image first, or press Control + Shift + Command + 4 to copy part of the screen.")
+            return alert("No image copied", "Copy an image first. To send part of the screen, choose “Screenshot to tablet” in the Doodlin menu.")
         }
         put(images)
     }

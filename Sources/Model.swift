@@ -50,7 +50,10 @@ func randomToken() -> String {
 
 /// Saved boxes and paired devices. Thread-safe.
 final class Store {
-    private struct File: Codable { var boxes: [Box] = []; var devices: [Device] = [] }
+    private struct File: Codable {
+        var boxes: [Box] = []; var devices: [Device] = []
+        var shotKey: String?, askedToSeeScreen: Bool?   // optional, so files from older versions still open
+    }
     private var file = File()
     private let lock = NSLock()
     private let url: URL
@@ -75,6 +78,14 @@ final class Store {
 
     var boxes: [Box] { lock.lock(); defer { lock.unlock() }; return file.boxes }
     var devices: [Device] { lock.lock(); defer { lock.unlock() }; return file.devices }
+    var shotKey: String? {
+        get { lock.lock(); defer { lock.unlock() }; return file.shotKey }
+        set { change { $0.shotKey = newValue } }
+    }
+    var askedToSeeScreen: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return file.askedToSeeScreen ?? false }
+        set { change { $0.askedToSeeScreen = newValue } }
+    }
     /// Most recently used first; never-used boxes keep the order they were saved in.
     var recentBoxes: [Box] {
         boxes.enumerated().sorted {

@@ -54,7 +54,10 @@ input[type=range]::-webkit-slider-runnable-track { height:14px; border-radius:7p
 input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:26px; height:26px; margin-top:-6px; border-radius:50%; background:#fff; border:2px solid var(--accent); box-shadow:0 1px 3px #0004; }
 input[type=range]::-moz-range-track { height:14px; border-radius:7px; background:var(--track); }
 input[type=range]::-moz-range-thumb { width:22px; height:22px; border-radius:50%; background:#fff; border:2px solid var(--accent); }
-#bar { grid-area:bar; display:flex; align-items:center; gap:6px; padding:6px 8px; border-bottom:1px solid var(--line); min-width:0; overflow:auto hidden; scrollbar-width:none; }
+#bar { grid-area:bar; display:flex; align-items:center; gap:6px; padding:6px 8px; border-bottom:1px solid var(--line); min-width:0; overflow:auto hidden; scrollbar-width:none; container-type:inline-size; }
+#fit .short { display:none; }
+@container (max-width:600px) { #clear span, #addImage .i, #pageB .i { display:none; } }
+@container (max-width:440px) { #fit .long { display:none; } #fit .short { display:inline; } }
 #bar button { display:flex; flex:none; align-items:center; gap:8px; padding:0 11px; border-color:transparent; background:none; } #full { font-variant-numeric:tabular-nums; min-width:62px; justify-content:center; }
 #bar button:active:not(:disabled), #pageB[aria-expanded=true] { background:var(--soft); }
 #bar #showSide { display:block; border-color:var(--accent); overflow:hidden; text-overflow:ellipsis; flex:0 1 auto; min-width:0; } #bar #showSide[hidden] { display:none; }
@@ -113,6 +116,9 @@ dialog::backdrop { background:#0008; }
 dialog p { margin:0 0 16px; }
 #sent { width:min(760px,calc(100vw - 32px)); max-height:85dvh; padding:0; }
 #sent header { position:sticky; top:0; display:flex; align-items:center; justify-content:space-between; padding:14px 20px; background:var(--panel); border-bottom:1px solid var(--line); }
+#sentTabs { display:flex; gap:6px; }
+#sentList .note { grid-column:1/-1; }
+@media (max-width:480px) { #sent header { padding:10px 12px; gap:6px; } #sent header button { padding:0 10px; } #sent h1 { font-size:17px; } }
 #sentList { list-style:none; margin:0; padding:16px 20px 20px; display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:14px; }
 #sentList li { display:flex; flex-direction:column; gap:6px; min-width:0; }
 #sentList .open { display:flex; flex-direction:column; padding:0; overflow:hidden; text-align:left; white-space:normal; flex:1; }
@@ -196,9 +202,9 @@ dialog .stack { display:flex; flex-direction:column; gap:10px; }
   </aside>
   <div id="bar" role="toolbar" aria-label="Page">
     <button id="toolsB" aria-controls="tools"></button><button id="undo" aria-label="Undo" title="Undo"><svg class="i" aria-hidden="true"><use href="#i-undo-2"/></svg></button><button id="redo" aria-label="Redo" title="Redo"><svg class="i" aria-hidden="true"><use href="#i-redo-2"/></svg></button>
-    <button id="full" title="Back to normal size" aria-label="Zoom, back to normal size">100%</button><button id="fit">Show all</button>
+    <button id="full" title="Back to normal size" aria-label="Zoom, back to normal size">100%</button><button id="fit" aria-label="Show all" title="Show all"><span class="long">Show all</span><span class="short">Fit</span></button>
     <span class="push"></span><button id="showSide" hidden></button>
-    <button id="addImage"><svg class="i" aria-hidden="true"><use href="#i-image-plus"/></svg>Image</button><button id="pageB" aria-haspopup="true" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-settings-2"/></svg>Page</button>
+    <button id="clear" class="danger" aria-label="Clear board" title="Clear board"><svg class="i" aria-hidden="true"><use href="#i-trash-2"/></svg><span>Clear</span></button><button id="addImage"><svg class="i" aria-hidden="true"><use href="#i-image-plus"/></svg>Image</button><button id="pageB" aria-haspopup="true" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-settings-2"/></svg>Page</button>
   </div>
   <main id="stage">
     <canvas id="pics"></canvas><canvas id="inkc"></canvas><canvas id="live" aria-label="Scratchpad"></canvas>
@@ -239,7 +245,6 @@ dialog .stack { display:flex; flex-direction:column; gap:10px; }
 <div id="pageMenu" class="pop" role="dialog" aria-label="Page" hidden>
   <p class="note">Paper</p><div id="papers" class="two" role="group" aria-label="Paper"></div>
   <button id="finger" hidden></button><button id="look"></button><button id="screen">Full screen</button><button id="pasteImage">Paste image</button>
-  <hr><button id="clear" class="danger">Clear page</button>
 </div>
 
 <dialog id="editBox" aria-labelledby="editTitle"><form method="dialog" class="stack">
@@ -247,7 +252,7 @@ dialog .stack { display:flex; flex-direction:column; gap:10px; }
   <label for="name">Name</label><input type="text" id="name" maxlength="80">
   <button class="main" value="save">Save</button><button value="remove">Remove this box</button><button value="cancel">Cancel</button>
 </form></dialog>
-<dialog id="sent" aria-labelledby="sentTitle"><header><h1 id="sentTitle">History</h1><button id="sentClose">Close</button></header>
+<dialog id="sent" aria-labelledby="sentTitle"><header><h1 id="sentTitle">History</h1><span id="sentTabs" role="group" aria-label="Show"><button id="tabPasted">Pasted</button><button id="tabReceived">Received</button></span><button id="sentClose">Close</button></header>
   <ul id="sentList"></ul></dialog>
 <dialog id="other" aria-labelledby="otherMsg"><form method="dialog" class="stack">
   <p id="otherMsg"></p>
@@ -362,7 +367,12 @@ function commit(next, keep) {
   page = next; if (sel && !(page.pics.length >= sel.p.length && sel.p.every(p => page.pics.includes(p)) && [...sel.from].every(s => page.strokes.includes(s)))) sel = null;
   redraw(); buttons(); saveDraft();
 }
-function undo() { if (history.length && owner === null) { undone.push(page); commit(history.pop(), true); } }
+function undo() {
+  if (!history.length || owner !== null) return;
+  const { text, ...was } = history.pop(); undone.push(page);
+  if (text && !$('text').value) $('text').value = text;      // a cleared board gets its message back too
+  commit(was, true);
+}
 function redo() { if (undone.length && owner === null) { history.push(page); commit(undone.pop(), true); } }
 
 const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -608,7 +618,7 @@ function sample(e) {
   }
   if (!prev || Math.hypot(x - prev[0], y - prev[1]) * view.k > .7) q.push([+x.toFixed(1), +y.toFixed(1), +w.toFixed(2)]);
 }
-function calm() { clearTimeout(hold); $('live').style.opacity = 1; stroke = rubbing = shaping = tidied = pace = lasso = null; }
+function calm() { clearTimeout(hold); $('live').style.opacity = 1; stroke = rubbing = shaping = tidied = pace = lasso = doomed = null; }
 function drop() { if (rubbing) page = rubbing.before; if (drag) { page = drag.before; sel = drag.sel; } calm(); owner = drag = null; ring(null); redraw(); }
 function measure() { const [a, b] = [...touches.values()]; return { m: mid(a, b), d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1 }; }
 function whole() { wipe(live); paint(live, stroke); }
@@ -618,6 +628,22 @@ function ring(e, size, fill) {
   const r = $('ring'); r.hidden = !e; if (!e) return;
   const [x, y] = at(e); r.style.width = r.style.height = size + 'px'; r.style.background = fill || 'transparent'; r.classList.toggle('drop', !!fill);
   r.style.transform = `translate(${x - size / 2}px, ${y - size / 2 - (fill ? 56 : 0)}px)`;
+}
+// Rubbing takes ink first. A picture with nothing left on it goes too, if the rubbing starts and stays on it.
+let doomed = null;
+const over = (p, [x, y]) => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h;
+function bareAt(q) {
+  const p = [...page.pics].reverse().find(p => over(p, q)); if (!p) return null;
+  const near = page.strokes.filter(s => { const e = extent(s); return e[0] < p.x + p.w && e[2] > p.x && e[1] < p.y + p.h && e[3] > p.y; });
+  if (near.every(s => s.t === 'erase')) return p;
+  const k = Math.min(1, 1000 / Math.max(p.w, p.h)), c = document.createElement('canvas'); c.width = Math.ceil(p.w * k) || 1; c.height = Math.ceil(p.h * k) || 1;
+  const g = c.getContext('2d', { willReadFrequently: true }); g.setTransform(k, 0, 0, k, -p.x * k, -p.y * k); for (const s of near) paint(g, s);
+  const d = g.getImageData(0, 0, c.width, c.height).data; let left = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 40 && ++left > 3) return null;   // a stray speck doesn't count
+  return p;
+}
+function markBare() {
+  wipe(live); if (!doomed) return; const u = 1 / view.k;
+  live.save(); live.fillStyle = '#b3261e33'; live.strokeStyle = '#b3261e'; live.lineWidth = 3 * u; live.fillRect(doomed.x, doomed.y, doomed.w, doomed.h); live.strokeRect(doomed.x, doomed.y, doomed.w, doomed.h); live.restore();
 }
 const rubSize = () => Math.max(6, kit.erase.w * view.k);
 function rubLines(e) {
@@ -668,6 +694,7 @@ $('live').onpointerdown = e => {
     redraw(); return;
   }
   if (rub || tool === 'erase') {
+    doomed = bareAt([x, y]); if (doomed) markBare();
     ring(e, rubSize());
     if (kit.erase.mode === 'line') { rubbing = { before: page, last: [x, y] }; rubLines(e); return; }
     stroke = { t: 'erase', w: kit.erase.w, p: [] }; sample(e); paint(ink, stroke); return;
@@ -699,6 +726,7 @@ $('live').onpointermove = e => {
     page = swapped(d.before, d.sel, now); sel = held(now); redrawSoon(); return;
   }
   if (lasso) { lasso.push(world(at(e))); wipe(live); drawSelection(); return; }
+  if (doomed && !over(doomed, world(at(e)))) { doomed = null; markBare(); }
   if (rubbing) { ring(e, rubSize()); rubLines(e); return; }
   if (!stroke) return;
   if (shaping) {
@@ -717,6 +745,9 @@ function lift(e) {
   if (pan?.id === e.pointerId) { const tap = !pan.moving && e.type === 'pointerup'; pan = null; if (tap && tool === 'select') selectAt(...world(at(e))); }
   if (e.pointerId !== owner) return;
   owner = null; if (e.pointerType === 'touch' || tool !== 'erase') ring(null);
+  if (doomed && e.type === 'pointerup') {
+    const p = doomed; calm(); commit({ ...page, pics: page.pics.filter(q => q !== p) }); say('Image removed. Undo brings it back.'); return;
+  }
   if (stroke) {
     const { w, ...s } = stroke, n = s.p.length, small = shaping && Math.hypot(extent(stroke)[2] - extent(stroke)[0] - 2 * w, extent(stroke)[3] - extent(stroke)[1] - 2 * w) * view.k < 5;
     if (s.t === 'brush' && !s.s) { if (n === 1) s.p = [[...s.p[0].slice(0, 2), w * .7]]; else { let far = 0; const q = s.p.map(d => [...d]), most = Math.min(w * 2.5, 60); for (let i = n - 1; i >= 0 && far < most; i--) { if (i < n - 1) far += Math.hypot(s.p[i][0] - s.p[i + 1][0], s.p[i][1] - s.p[i + 1][1]); q[i][2] = +(q[i][2] * Math.min(1, .08 + far / most)).toFixed(2); } s.p = q; } }   // ends in a point
@@ -742,7 +773,7 @@ $('stage').addEventListener('wheel', e => {
 }, { passive: false });
 
 /* ---------- Pictures ---------- */
-async function addPictures(files, fresh) {
+async function addPictures(files, fresh, from = 'Added on this device') {
   const ready = [];
   for (const f of files) try { ready.push([f, await createImageBitmap(f)]); } catch {}
   if (ready.length) {
@@ -757,8 +788,9 @@ async function addPictures(files, fresh) {
     }
     commit({ strokes, pics });
     if (fresh && ready.length > 1) showAll();
-    say((ready.length > 1 ? 'Images' : 'Image') + ' added. Draw on top, or use Select to move ' + (ready.length > 1 ? 'them.' : 'it.'));
+    say((ready.length > 1 ? 'Images' : 'Image') + ' added. Draw on top. Select moves ' + (ready.length > 1 ? 'them, Eraser removes them.' : 'it, Eraser removes it.'));
   }
+  if (from) for (const [blob] of ready) receive(blob, from);
   if (ready.length < files.length) say(files.length > 1 ? "Some images couldn't be opened." : "That image couldn't be opened.", true);
   return ready.length > 0;
 }
@@ -774,7 +806,7 @@ async function collect(ids) {
     const old = seen();
     for (const id of ids) if (!old.includes(id) && !arrived.some(a => a.id === id)) {
       const r = await fetch('/api/inbox/' + id, { headers: { Authorization: 'Bearer ' + token } });
-      if (r.ok) arrived.push({ id, blob: await r.blob() });
+      if (r.ok) { const blob = await r.blob(); arrived.push({ id, blob }); receive(blob, 'From your Mac'); }
     }
   } catch {}   // it is still on the Mac, so the next check tries again
   if (arrived.length && empty() && W && owner === null && !busy && !document.querySelector('dialog[open]')) await take(true);
@@ -790,7 +822,7 @@ function settle(list) { memory.set('seen', JSON.stringify([...seen(), ...list.ma
 async function take(fresh) {
   if (busy || taking) return;
   taking = true;
-  const list = [...arrived], had = !empty(), ok = await addPictures(list.map(a => a.blob), fresh);
+  const list = [...arrived], had = !empty(), ok = await addPictures(list.map(a => a.blob), fresh, '');
   taking = false; if (!ok) return;
   settle(list);
   if (fresh && had) say('New page started. Undo brings back the page you had.');
@@ -1017,7 +1049,11 @@ function setTool(t) { if (owner !== null) return; tool = t; if (kit[t]?.c) lastI
 if (kit[memory.get('tool')]?.c) tool = lastInk = memory.get('tool');
 drawQuick();
 const undoB = $('undo'), redoB = $('redo'), clearB = $('clear'); undoB.onclick = undo; redoB.onclick = redo;
-clearB.onclick = () => { shut(); commit({ strokes: [], pics: [] }); view = { x: 0, y: 0, k: 1 }; redraw(); say('Page cleared. Undo brings it back.'); };
+clearB.onclick = () => {             // drawings, images and the typed message, all in one undo
+  if (owner !== null || busy) return;
+  shut(); const text = $('text').value; if (text) page = { ...page, text }; $('text').value = '';
+  commit({ strokes: [], pics: [] }); view = { x: 0, y: 0, k: 1 }; redraw(); say('Board cleared. Undo brings it all back.');
+};
 $('addImage').onclick = () => $('file').click();
 $('pasteImage').hidden = !navigator.clipboard?.read;
 $('pasteImage').onclick = async () => {
@@ -1065,7 +1101,7 @@ document.addEventListener('keydown', e => {
 function buttons() {
   const nothing = !$('text').value.trim() && empty();
   $('paste').disabled = $('pasteEnter').disabled = busy || !current() || nothing; $('register').disabled = busy;
-  undoB.disabled = !history.length; redoB.disabled = !undone.length; clearB.disabled = empty();
+  undoB.disabled = !history.length; redoB.disabled = !undone.length; clearB.disabled = busy || empty() && !$('text').value;
   const pdf = isBig() ? ' PDF' : ''; $('paste').textContent = 'Paste' + pdf; $('pasteEnter').textContent = 'Paste' + pdf + ' + Enter';
 }
 async function send(enter, extra = {}) {
@@ -1116,20 +1152,46 @@ async function keep(entry) {
     const keys = await ask(s.getAllKeys(times), []); for (const k of keys.slice(0, -KEEP)) s.delete(k);
   } catch {}
 }
+/* Images that came in, from the Mac or added here, whether or not they were used. Kept beside the pastes, under
+   ['in', time]. The same image coming in again moves to the front instead of being listed twice. */
+const KEEP_IMAGES = 50, KEEP_BYTES = 250e6, incoming = IDBKeyRange.bound(['in'], ['in', []]);
+let receiving = Promise.resolve(), lastIn = 0;
+function receive(blob, from) { receiving = receiving.then(() => keepImage(blob, from)).catch(() => {}); }
+async function keepImage(blob, from) {
+  const d = await db; if (!d) return;
+  let sum = 2166136261; for (const b of new Uint8Array(await blob.arrayBuffer())) sum = Math.imul(sum ^ b, 16777619);
+  const bmp = await createImageBitmap(blob), k = Math.min(1, 480 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+  c.width = Math.ceil(bmp.width * k); c.height = Math.ceil(bmp.height * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+  const at = lastIn = Math.max(Date.now(), lastIn + 1), entry = { at, from, blob, mark: blob.size + ':' + sum, size: bmp.width + ' × ' + bmp.height, thumb: c.toDataURL('image/jpeg', .8) }; bmp.close();
+  const s = d.transaction('d', 'readwrite').objectStore('d'), old = (await ask(s.getAll(incoming), [])).reverse();
+  let count = 1, bytes = blob.size;
+  for (const o of old) if (o.mark === entry.mark || ++count > KEEP_IMAGES || (bytes += o.blob.size) > KEEP_BYTES) s.delete(['in', o.at]);
+  await ask(s.put(entry, ['in', at]));
+}
+let shelf = 'Pasted';
+for (const n of ['Pasted', 'Received']) $('tab' + n).onclick = () => { shelf = n; showHistory(); };
+async function useImage(h) {
+  if (busy) return;
+  $('sent').close(); await addPictures([h.blob], false, '');
+}
 async function showHistory() {
-  const d = await db, all = d ? (await ask(d.transaction('d').objectStore('d').getAll(times), [])).reverse() : [];
+  const received = shelf === 'Received'; for (const n of ['Pasted', 'Received']) $('tab' + n).setAttribute('aria-pressed', n === shelf);
+  await receiving;
+  const d = await db, all = d ? (await ask(d.transaction('d').objectStore('d').getAll(received ? incoming : times), [])).reverse() : [];
+  if (received !== (shelf === 'Received')) return;      // the other tab was tapped meanwhile
   const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
   $('sentList').replaceChildren(...all.map(h => {
-    const li = make('li'), open = make('button', 'open'), about = make('span', 'about', h.to), del = make('button', '', 'Delete');
+    const li = make('li'), open = make('button', 'open'), about = make('span', 'about', received ? h.from : h.to), del = make('button', '', 'Delete');
     const when = new Date(h.at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-    if (h.thumb) { const i = make('img'); i.src = h.thumb; i.alt = h.text || 'Drawing'; open.append(i); } else open.append(make('span', 'words', h.text));
-    about.append(make('small', '', `${h.app}, ${h.sent ? 'sent' : 'pasted'} ${when}`)); open.append(about);
-    open.onclick = () => reopen(h);
-    del.setAttribute('aria-label', `Delete ${h.to}, ${when}`);
-    del.onclick = () => { if (del.textContent === 'Delete') { del.textContent = 'Tap again to delete'; return; } d.transaction('d', 'readwrite').objectStore('d').delete(h.at); li.remove(); };
+    if (h.thumb) { const i = make('img'); i.src = h.thumb; i.alt = received ? 'Image, ' + h.size : h.text || 'Drawing'; open.append(i); } else open.append(make('span', 'words', h.text));
+    about.append(make('small', '', received ? `${when}, ${h.size}` : `${h.app}, ${h.sent ? 'sent' : 'pasted'} ${when}`)); open.append(about);
+    open.onclick = () => received ? useImage(h) : reopen(h);
+    del.setAttribute('aria-label', `Delete ${received ? 'image' : h.to}, ${when}`);
+    del.onclick = () => { if (del.textContent === 'Delete') { del.textContent = 'Tap again to delete'; return; } d.transaction('d', 'readwrite').objectStore('d').delete(received ? ['in', h.at] : h.at); li.remove(); };
     li.append(open, del); return li;
   }));
-  if (!all.length) $('sentList').append(make('li', 'note', 'Nothing yet. Everything you paste from this device is kept here.'));
+  if (!all.length) $('sentList').append(make('li', 'note', received ? 'Nothing yet. Images sent from your Mac or added here are kept, so you can use them again.' : 'Nothing yet. Everything you paste from this device is kept here.'));
   if (!$('sent').open) $('sent').showModal();
 }
 async function reopen(h) {

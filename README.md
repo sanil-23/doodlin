@@ -43,9 +43,9 @@ If it is switched on but not working, run `tccutil reset Accessibility local.inp
 - **Shapes** draws lines, arrows, rectangles, circles and triangles, outlined or filled. With any pen, hold still at the end of a stroke to tidy it into a shape.
 - **Eraser** rubs out an area or whole strokes. A pen's side button or eraser end works at any time.
 - **Select**: draw around things or tap one, then move, resize, recolour, duplicate or delete them.
-- Paste a screenshot with Command + V, drop it on the page, or tap **Image**, then draw on top.
+- Paste a screenshot with Command + V, drop it on the page, or tap **Image**, then draw on top. To remove an image, tap it with **Eraser**. If something is drawn on it, that has to be rubbed out first, or use **Select** and **Delete**.
 - One finger moves the page once you've used a pen (**Page** > **Finger** changes this); two fingers (or scrolling) always do. Pinch (or Command + scroll) zooms, and **More space** moves down.
-- Pasting leaves the page as it is until you tap **Page** > **Clear page**. **History** keeps the last 100 pastes in that browser; tap one to carry on from it.
+- Pasting leaves the page as it is until you tap **Clear** in the top bar, which removes the drawings, images and message together; Undo brings them back. **History** keeps the last 100 pastes in that browser; tap one to carry on from it. Its **Received** tab keeps the last 50 images sent from the Mac or added on the device, used or not; tap one to put it on the page.
 - For more room, hide the tools with the first button in the top bar and the sessions with **Hide**. The first button then shows the tool in use; tap it to bring the tools back.
 - The page has no edges. A drawing too big for one readable image is pasted as a PDF, split in the gaps between things.
   The button says **Paste PDF** when that will happen. PDFs are kept in `~/Library/Caches/Inputter` for a day, then removed at the next PDF.
@@ -57,8 +57,10 @@ If it is switched on but not working, run `tccutil reset Accessibility local.inp
 
 Mark up a screenshot, a design or a picture an AI made, then paste it back into the chat.
 
+- Press **Option + D** and drag over part of the screen (or menu bar icon > **Screenshot to tablet**). Space picks a whole window, Esc cancels.
+  Your clipboard is left alone and no file is kept on the Mac. The first time, allow Doodlin in System Settings > Privacy & Security >
+  Screen & System Audio Recording, then open it again. Option + D no longer types ∂ while Doodlin runs; menu bar icon > **Screenshot shortcut** changes it or turns it off.
 - Copy an image and press Control + Option + Command + D (or menu bar icon > **Send copied image to tablet**).
-  Control + Shift + Command + 4 copies part of the screen.
 - Or right-click an image file and choose Open With > Doodlin.
 - If the page is empty the image is placed on it. Otherwise choose **New page** or **Add to this page**; Undo brings the old page back.
 
